@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+
+  <head>
+    <meta charset="utf-8" />
+    <title>Turf and MapLibre: Buffering a point</title>
+
+    <!-- Load MapLibre's stylesheet (CSS). Its code (JavaScript) is loaded below, in the script. -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.css"
+    />
+    <!-- Load Turf's code (JavaScript). After this line, the code on the page can use the name turf. -->
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
+  </head>
+  
+  <body>
+    <p>Title: Buffering a point</p>
+    <div id="mapid" style="width: 100%; height: 500px;"></div>
+    <div style="margin-top: 12px;">
+      <p>Selected walking speed: <output id="walkingSpeedValue">7 km/h</output></p> 
+      <p>15-minute walking radius: <output id="walkingSpeedOutput" for="walkingSpeed">1.75 km</output></p>
+      <label for="walkingSpeed">Choose a walking speed (1-8 km/h)</label>
+      <input id="walkingSpeed" type="range" min="1" max="8" step="0.5" value="7" style="display: block; margin: 8px 0;" />
+      
+    </div>
+
+    <script type="module">
+      // Load MapLibre's code (JavaScript). Version 6 is loaded as a module, with import.
+      import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.mjs';
+
+      // Make a map with new maplibregl.Map(), and keep it in the variable map.
+      const map = new maplibregl.Map({
+        container: 'mapid',                  // the id of the div above
+        center: [-123.155000, 49.255637],    // [longitude, latitude]
+        zoom: 11,
+        style: 'style.json'   // a ready-made style from OpenFreeMap
+      });
+
+
+      window.map = map;
+
+      const walkingSpeedSlider = document.getElementById('walkingSpeed');
+      const walkingSpeedValue = document.getElementById('walkingSpeedValue');
+      const walkingSpeedOutput = document.getElementById('walkingSpeedOutput');
+
+      // Add the source and the layer only after the map's style has loaded.
+      map.on('load', function () {
+        map.addSource('buffered', {
+          type: 'geojson',
+          data: {
+            type: 'FeatureCollection',
+            features: []
+          }
+        });
+
+        map.addSource('point', {
+          type: 'geojson',
+          data: {
+            type: 'FeatureCollection',
+            features: []
+          }
+        });
+
+        map.addLayer({
+          id: 'bufferfill',
+          type: 'fill',
+          source: 'buffered',
+          paint: {
+            'fill-color': '#000080',
+            'fill-opacity': 0.2
+          }
+        });
+
+        map.addLayer({
+          id: 'clickedpoint',
+          type: 'circle',
+          source: 'point',
+          paint: {
+            'circle-radius': 8,
+            'circle-color': '#000000',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 0
+          }
+        });
+
+        const landmarkPopup = new maplibregl.Popup({ closeButton: false });
+
+        function hoverLandmark(e) {
+          const feature = e.features[0];
+          if (!feature) {
+            return;
+          }
+
+          const properties = feature.properties;
+          const name = properties.businessname || properties.school_name;
+          const type = properties.businesstype || properties.school_category;
+
+          if (name) {
+            const label = type ? `${name} (${type})` : String(name);
+            landmarkPopup
+              .setLngLat(e.lngLat)
+              .setText(label)
+              .addTo(map);
+          } else {
+            landmarkPopup.remove();
+          }
+        }
+
+        function leaveLandmark() {
+          landmarkPopup.remove();
+        }
+
+
+
+        ['business-points', 'school-points'].forEach(function (l) {
+          map.on('mousemove', l, hoverLandmark);
+          map.on('mouseleave', l, leaveLandmark);
+        });
+
+        let selectedPoint;
+
+        function updateBuffer() {
+          const walkingSpeed = walkingSpeedSlider.value;
+          const radiusKm = walkingSpeed / 4;
+
+          walkingSpeedValue.value = `${walkingSpeed} km/h`;
+          walkingSpeedOutput.value = `${radiusKm} km`;
+
+          if (selectedPoint) {
+            map.getSource('buffered').setData(
+              turf.buffer(selectedPoint, radiusKm, { units: 'kilometers' })
+            );
+          }
+        }
+
+        walkingSpeedSlider.addEventListener('input', updateBuffer);
+
+        map.on('click', function (e) {
+          selectedPoint = turf.point([e.lngLat.lng, e.lngLat.lat]);
+          map.getSource('point').setData(selectedPoint);
+          updateBuffer();
+        });
+      });
+    </script>
+  </body>
+</html>
