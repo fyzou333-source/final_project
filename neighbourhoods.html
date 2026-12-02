@@ -1,1 +1,247 @@
+<!DOCTYPE html>
+<html>
 
+  <head>
+    <meta charset="utf-8" />
+    <title>Turf and MapLibre: Buffering a point</title>
+
+    <!-- Load MapLibre's stylesheet (CSS). Its code (JavaScript) is loaded below, in the script. -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.css"
+    />
+    <!-- Load Turf's code (JavaScript). After this line, the code on the page can use the name turf. -->
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
+  </head>
+
+  <body>
+    <p>Title: Facilities by Vancouver Neighbourhood</p>
+    <p>Hover over a neighbourhood, then click to zoom and see facility counts.</p>
+    <div id="mapid" style="width: 100%; height: 500px;"></div>
+    <div style="margin-top: 12px;">
+      <h3 id="neighbourhoodName">Select a neighbourhood</h3>
+
+      <p>Grocery stores: <output id="groceryCount">—</output></p>
+      <p>Other food retailers: <output id="foodCount">—</output></p>
+      <p>Food markets: <output id="marketCount">—</output></p>
+      <p>Pharmacies: <output id="pharmacyCount">—</output></p>
+      <p>Healthcare facilities: <output id="healthCount">—</output></p>
+      <p>Public schools: <output id="publicSchoolCount">—</output></p>
+      <p>Independent schools: <output id="independentSchoolCount">—</output></p>
+    </div>
+
+    <p>
+      Counts represent facility records within neighbourhood boundaries,
+      not 15-minute walking access. Other food retailers are not all
+      grocery stores. Healthcare and school access may be restricted.
+      Multiple business licences may share a location.
+    </p>
+
+    <script type="module">
+      // Load MapLibre's JavaScript as a module.
+      import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.mjs';
+
+      // Make the map using our saved Maputnik style.
+      const map = new maplibregl.Map({
+        container: 'mapid',
+        center: [-123.155000, 49.255637],
+        zoom: 11,
+        style: 'style.json'
+      });
+
+      window.map = map;
+
+      const neighbourhoodName = document.getElementById('neighbourhoodName');
+      const message = document.getElementById('message');
+      
+      // Inspired and learned from the example on MapLibre of “create a hover effect “ example to highlight selected polygon neighbourhood
+      let hoveredNeighbourhoodId = null;
+
+      // Load a GeoJSON file.
+      function loadData(filename) {
+        return fetch(filename).then(function(response) {
+          if (!response.ok) {
+            throw new Error('Could not load ' + filename);
+          }
+
+          return response.json();
+        });
+      }
+
+      // Add sources, layers and interactions after the style loads.
+      map.on('load', function() {
+
+        // Load the complete datasets for the spatial calculations.
+        Promise.all([
+          loadData('filtered_business.geojson'),
+          loadData('filtered_school.geojson'),
+          loadData('local-area-boundary.geojson')
+        ]).then(function(data) {
+
+          const businesses = data[0];
+          const schools = data[1];
+          const neighbourhoods = data[2];
+
+          // Hide the existing neighbourhood fill on this page.
+          // A new fill below will provide the hover effect.
+          if (map.getLayer('neighbourhood-fill')) {
+            map.setLayoutProperty(
+              'neighbourhood-fill',
+              'visibility',
+              'none'
+            );
+          }
+
+          // Use each neighbourhood's unique name as its feature ID.
+          map.addSource('neighbourhood-data', {
+            type: 'geojson',
+            data: neighbourhoods,
+            promoteId: 'name'
+          });
+
+          // Create a hover effect.
+          map.addLayer({
+            id: 'neighbourhood-hover',
+            type: 'fill',
+            source: 'neighbourhood-data',
+            paint: {
+              'fill-color': '#627BC1',
+              'fill-opacity': [
+                'case',
+                ['boolean', ['feature-state', 'hover'], false],
+                0.35,
+                0.08
+              ]
+            }
+          }, 'neighbourhood-outline');
+
+          message.textContent = 'Click a neighbourhood.';
+
+          map.on('mousemove', 'neighbourhood-hover', function(e) {
+            if (e.features.length > 0) {
+
+              // When the mouse leaves the state-fill layer, update the feature state of the
+              // previously hovered feature
+              if (hoveredNeighbourhoodId !== null) {
+                map.setFeatureState(
+                  {
+                    source: 'neighbourhood-data',
+                    id: hoveredNeighbourhoodId
+                  },
+                  { hover: false }
+                );
+              }
+
+              // Set the current neighbourhood's hover state.
+              hoveredNeighbourhoodId = e.features[0].id;
+
+              map.setFeatureState(
+                {
+                  source: 'neighbourhood-data',
+                  id: hoveredNeighbourhoodId
+                },
+                { hover: true }
+              );
+
+              map.getCanvas().style.cursor = 'pointer';
+            }
+          });
+
+          map.on('mouseleave', 'neighbourhood-hover', function() {
+            if (hoveredNeighbourhoodId !== null) {
+              map.setFeatureState(
+                {
+                  source: 'neighbourhood-data',
+                  id: hoveredNeighbourhoodId
+                },
+                { hover: false }
+              );
+            }
+
+            hoveredNeighbourhoodId = null;
+            map.getCanvas().style.cursor = '';
+          });
+
+          // Count points belonging to one facility category.
+          function countType(points, field, type) {
+            return points.features.filter(function(feature) {
+              return feature.properties[field] === type;
+            }).length;
+          }
+
+          
+          function selectNeighbourhood(e) {
+            const name = e.features[0].properties.name;
+
+            
+            const selectedNeighbourhood = neighbourhoods.features.find(
+              function(feature) {
+                return feature.properties.name === name;
+              }
+            );
+
+            if (!selectedNeighbourhood) {
+              return;
+            }
+
+            // Learned from turf-points-within-polygon
+            const businessesInside = turf.pointsWithinPolygon(
+              businesses,
+              selectedNeighbourhood
+            );
+
+            const schoolsInside = turf.pointsWithinPolygon(
+              schools,
+              selectedNeighbourhood
+            );
+
+            // Show the neighbourhood name and category counts.
+            neighbourhoodName.textContent = name;
+            message.textContent = 'Facility records within this boundary:';
+
+            document.getElementById('groceryCount').value =
+              countType(businessesInside, 'businesstype', 'Grocery Store');
+
+            document.getElementById('foodCount').value =
+              countType(businessesInside, 'businesstype', 'Retail Dealer - Food');
+
+            document.getElementById('marketCount').value =
+              countType(businessesInside, 'businesstype', 'Food Market');
+
+            document.getElementById('pharmacyCount').value =
+              countType(businessesInside, 'businesstype', 'Pharmacy');
+
+            document.getElementById('healthCount').value =
+              countType(businessesInside, 'businesstype', 'Health Care Facility');
+
+            document.getElementById('publicSchoolCount').value =
+              countType(schoolsInside, 'school_category', 'Public School');
+
+            document.getElementById('independentSchoolCount').value =
+              countType(schoolsInside, 'school_category', 'Independent School');
+
+            // Inspired from turf-bbox
+            const bounds = turf.bbox(selectedNeighbourhood);
+
+            map.fitBounds(
+              [
+                [bounds[0], bounds[1]],
+                [bounds[2], bounds[3]]
+              ],
+              {
+                padding: 50,
+                maxZoom: 14
+              }
+            );
+          }
+
+          map.on('click', 'neighbourhood-hover', selectNeighbourhood);
+
+        }).catch(function(error) {
+          message.textContent = 'Could not load the map data. Check the console.';
+          console.error(error);
+        });
+      });
+    </script>
+  </body>
+</html>
