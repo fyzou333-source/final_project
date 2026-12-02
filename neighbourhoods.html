@@ -3,7 +3,7 @@
 
   <head>
     <meta charset="utf-8" />
-    <title>Turf and MapLibre: Buffering a point</title>
+    <title>Facilities by Vancouver Neighbourhood</title>
 
     <!-- Load MapLibre's stylesheet (CSS). Its code (JavaScript) is loaded below, in the script. -->
     <link
@@ -15,11 +15,12 @@
   </head>
 
   <body>
-    <p>Title: Facilities by Vancouver Neighbourhood</p>
+    <p>Facilities by Vancouver Neighbourhood</p>
     <p>Hover over a neighbourhood, then click to zoom and see facility counts.</p>
     <div id="mapid" style="width: 100%; height: 500px;"></div>
     <div style="margin-top: 12px;">
       <h3 id="neighbourhoodName">Select a neighbourhood</h3>
+      <p id="message">Loading data...</p>
 
       <p>Grocery stores: <output id="groceryCount">—</output></p>
       <p>Other food retailers: <output id="foodCount">—</output></p>
