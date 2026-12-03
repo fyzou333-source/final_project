@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html>
+
+  <head>
+    <meta charset="utf-8" />
+    <title>Turf and MapLibre: Network walking trace</title>
+
+    <!-- Load MapLibre's stylesheet (CSS). Its code (JavaScript) is loaded below, in the script. -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.css"
+    />
+    <!-- Load Turf's code (JavaScript). After this line, the code on the page can use the name turf. -->
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
+  </head>
+
+  <body>
+    <p>Title: Network walking trace (street network + terrain)</p>
+    <div id="mapid" style="width: 100%; height: 500px;"></div>
+    <div id="mapLegend" style="margin-top: 8px; padding: 10px 10px; border: 1px solid #FFFFFF; font-size: 18px;">
+      <strong>Legend</strong>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px;">
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #009E73; margin-right: 5px;"></span>Grocery Store</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #E69F00; margin-right: 5px;"></span>Retail Dealer - Food</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #F0E442; margin-right: 5px;"></span>Food Market</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #0072B2; margin-right: 5px;"></span>Pharmacy</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #CC79A7; margin-right: 5px;"></span>Health Care Facility</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #332288; margin-right: 5px;"></span>Public School</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #882255; margin-right: 5px;"></span>Independent School</span>
+        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #707070; margin-right: 5px;"></span>Other / Unclassified</span>
+
+        <span style="flex-basis: 100%; height: 0; margin: 0;"></span>
+        
+        <span><span style="display: inline-block; width: 18px; height: 3px; background: #9ca8b5; margin-right: 5px; vertical-align: middle;"></span>Street network</span>
+        <span><span style="display: inline-block; width: 18px; height: 4px; background: #FF5C00; margin-right: 5px; vertical-align: middle;"></span>Reachable in 15 min (lighter = later arrival)</span>
+      </div>
+
+    <div style="margin-top: 12px;">
+      <p>Selected walking speed: <output id="walkingSpeedValue">7 km/h</output></p>
+      <p>15-minute walking radius: <output id="walkingSpeedOutput" for="walkingSpeed">1.75 km</output> (flat ground, straight line)</p>
+      <!-- <p>Network trace result: <output id="traceOutput">Loading street network...</output></p> -->
+      <label for="walkingSpeed">Choose a walking speed (1-8 km/h)</label>
+      <input id="walkingSpeed" type="range" min="1" max="8" step="0.5" value="7" style="display: block; margin: 12px 0;" />
+
+    </div>
+
+    </div>
+
+    <script type="module">
+      // Load MapLibre's code (JavaScript). Version 6 is loaded as a module, with import.
+      import * as maplibregl from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.15.0/dist/maplibre-gl.mjs';
+
+      const map = new maplibregl.Map({
+        container: 'mapid',                  // the id of the div above
+        center: [-123.155000, 49.255637],    // [longitude, latitude]
+        zoom: 11,
+        style: 'style.json'
+      });
+
+      window.map = map;
+
+      const WALK_MINUTES = 15;
+      const MAX_SECONDS = WALK_MINUTES * 60;
+
+      const walkingSpeedSlider = document.getElementById('walkingSpeed');
+      const walkingSpeedValue = document.getElementById('walkingSpeedValue');
+      const walkingSpeedOutput = document.getElementById('walkingSpeedOutput');
+      const traceOutput = document.getElementById('traceOutput');
+
+      // ---------- Graph storage (typed arrays for speed) ----------
+      let nodeCount = 0;
+      let nodeLng, nodeLat, nodeElev;          // per node
+      let nodeFeatures = [];
+      let edgeCoords = [];                     // per edge: [[lng,lat],...]
+      let edgeLen, edgeGrade;                  // per edge: metres, rise/run
+      let edgeTo;                              // per edge: node index
+      let outEdges = [];                       // per node: array of edge indices
+      let graphReady = false;
+      let selectedNode = -1;
+
+      const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
+
+      function buildGraph(nodeFC, edgeFC) {
+        nodeFeatures = nodeFC.features;
+        nodeCount = nodeFeatures.length;
+        nodeLng = new Float64Array(nodeCount);
+        nodeLat = new Float64Array(nodeCount);
+        nodeElev = new Float32Array(nodeCount);
+        const idToIndex = new Map();
+        nodeFeatures.forEach((f, i) => {
+          nodeLng[i] = f.geometry.coordinates[0];
+          nodeLat[i] = f.geometry.coordinates[1];
+          nodeElev[i] = Number(f.properties.elevation_m);   // sampled from the two 1 m DTM tiles
+          idToIndex.set(String(f.properties.node_id), i);
+          outEdges.push([]);
+        });
+
+        const feats = edgeFC.features;
+        edgeCoords = new Array(feats.length);
+        edgeLen = new Float32Array(feats.length);
+        edgeGrade = new Float32Array(feats.length);
+        edgeTo = new Int32Array(feats.length);
+        feats.forEach((f, k) => {
+          const u = idToIndex.get(String(f.properties.source));
+          const v = idToIndex.get(String(f.properties.target));
+          const len = Number(f.properties.length_m);
+          edgeCoords[k] = f.geometry.coordinates;
+          edgeLen[k] = len;
+          edgeTo[k] = v;
+          // Directed edge: uphill and downhill are different directions, so grade keeps its sign.
+          const grade = (nodeElev[v] - nodeElev[u]) / Math.max(len, 1);
+          edgeGrade[k] = Math.max(-0.35, Math.min(0.35, grade));
+          outEdges[u].push(k);
+        });
+
+        map.getSource('network').setData(edgeFC);
+        graphReady = true;
+        traceOutput.value = 'Network loaded (' + nodeCount.toLocaleString() + ' nodes, ' +
+          feats.length.toLocaleString() + ' edges). Click the map to choose an origin.';
+      }
+
+      async function loadNetwork() {
+        try {
+          const [n, e] = await Promise.all([
+            fetch('nodes.geojson').then(r => { if (!r.ok) throw new Error('nodes.geojson missing'); return r.json(); }),
+            fetch('edges.geojson').then(r => { if (!r.ok) throw new Error('edges.geojson missing'); return r.json(); })
+          ]);
+          buildGraph(n, e);
+        } catch (err) {
+          traceOutput.value = 'Could not load nodes.geojson / edges.geojson (serve this folder over http).';
+          console.warn(err);
+        }
+      }
+
+      // ---------- Snap the click to the nearest network node ----------
+      function nearestNode(lng, lat) {
+        const kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540;
+        let best = -1, bestD = Infinity;
+        for (let i = 0; i < nodeCount; i++) {
+          const dx = (nodeLng[i] - lng) * kx, dy = (nodeLat[i] - lat) * ky;
+          const d = dx * dx + dy * dy;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        return { index: best, distance: Math.sqrt(bestD) };
+      }
+
+      // ---------- Terrain-adjusted walking time (Tobler hiking function) ----------
+      // v = 6 * exp(-3.5 * |slope + 0.05|) km/h, scaled so flat ground = the slider speed.
+      const TOBLER_FLAT = Math.exp(-3.5 * 0.05);
+      function walkingSeconds(lengthM, grade, speedMps) {
+        const factor = Math.exp(-3.5 * Math.abs(grade + 0.05)) / TOBLER_FLAT;
+        return lengthM / (speedMps * Math.max(0.25, Math.min(1.75, factor)));
+      }
+
+      // ---------- Dijkstra shortest-time search with a binary min-heap ----------
+      class MinHeap {
+        constructor() { this.t = []; this.n = []; }
+        get size() { return this.t.length; }
+        push(time, node) {
+          let i = this.t.length;
+          this.t.push(time); this.n.push(node);
+          while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (this.t[p] <= time) break;
+            this.t[i] = this.t[p]; this.n[i] = this.n[p]; i = p;
+          }
+          this.t[i] = time; this.n[i] = node;
+        }
+        pop() {
+          const topT = this.t[0], topN = this.n[0];
+          const lastT = this.t.pop(), lastN = this.n.pop();
+          const len = this.t.length;
+          if (len) {
+            let i = 0;
+            while (true) {
+              let c = i * 2 + 1;
+              if (c >= len) break;
+              if (c + 1 < len && this.t[c + 1] < this.t[c]) c++;
+              if (this.t[c] >= lastT) break;
+              this.t[i] = this.t[c]; this.n[i] = this.n[c]; i = c;
+            }
+            this.t[i] = lastT; this.n[i] = lastN;
+          }
+          return [topT, topN];
+        }
+      }
+
+      function dijkstra(start, speedMps) {
+        const dist = new Map([[start, 0]]);
+        const heap = new MinHeap();
+        heap.push(0, start);
+        while (heap.size) {
+          const [time, u] = heap.pop();
+          if (time > dist.get(u)) continue;
+          for (const k of outEdges[u]) {
+            const next = time + walkingSeconds(edgeLen[k], edgeGrade[k], speedMps);
+            const v = edgeTo[k];
+            if (next <= MAX_SECONDS && next < (dist.get(v) ?? Infinity)) {
+              dist.set(v, next);
+              heap.push(next, v);
+            }
+          }
+        }
+        return dist;
+      }
+
+      // Keep only the first `fraction` of a line (by length), so the trace stops exactly at 15 minutes.
+      function clipLine(coords, fraction) {
+        const kx = Math.cos(coords[0][1] * Math.PI / 180) * 111320, ky = 110540;
+        const seg = [];
+        let total = 0;
+        for (let i = 1; i < coords.length; i++) {
+          const d = Math.hypot((coords[i][0] - coords[i - 1][0]) * kx, (coords[i][1] - coords[i - 1][1]) * ky);
+          seg.push(d); total += d;
+        }
+        let remaining = total * fraction;
+        const out = [coords[0]];
+        for (let i = 1; i < coords.length; i++) {
+          if (remaining >= seg[i - 1]) { out.push(coords[i]); remaining -= seg[i - 1]; }
+          else {
+            const f = seg[i - 1] > 0 ? remaining / seg[i - 1] : 0;
+            out.push([
+              coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * f,
+              coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * f
+            ]);
+            break;
+          }
+        }
+        return out;
+      }
+
+      function runTrace() {
+        if (!graphReady || selectedNode < 0) return;
+        const speedKmh = Number(walkingSpeedSlider.value);
+        const speedMps = speedKmh * 1000 / 3600;
+        const dist = dijkstra(selectedNode, speedMps);
+
+        const features = [];
+        let metres = 0;
+        for (const [u, tU] of dist) {
+          for (const k of outEdges[u]) {
+            const tEdge = walkingSeconds(edgeLen[k], edgeGrade[k], speedMps);
+            let coords = edgeCoords[k], used = edgeLen[k];
+            if (tU + tEdge > MAX_SECONDS) {
+              const f = (MAX_SECONDS - tU) / tEdge;   // partial last segment
+              if (f <= 0.01) continue;
+              coords = clipLine(coords, f);
+              used = edgeLen[k] * f;
+            }
+            metres += used;
+            features.push({
+              type: 'Feature',
+              properties: { minutes: tU / 60 },
+              geometry: { type: 'LineString', coordinates: coords }
+            });
+          }
+        }
+        map.getSource('reachable').setData({ type: 'FeatureCollection', features });
+
+        let farthest = 0;
+        const o = turf.point([nodeLng[selectedNode], nodeLat[selectedNode]]);
+        for (const u of dist.keys()) {
+          farthest = Math.max(farthest, turf.distance(o, turf.point([nodeLng[u], nodeLat[u]]), { units: 'kilometers' }));
+        }
+        traceOutput.value = dist.size.toLocaleString() + ' nodes reached, ' + (metres / 1000).toFixed(1) +
+          ' km of street, farthest straight-line distance ' + farthest.toFixed(2) + ' km';
+      }
+
+      // Add the sources and the layers only after the map's style has loaded.
+      map.on('load', function () {
+        map.addSource('network', { type: 'geojson', data: emptyFC() });
+        map.addSource('reachable', { type: 'geojson', data: emptyFC() });
+        map.addSource('point', { type: 'geojson', data: emptyFC() });
+
+        // Insert the network under the business and school points so those stay visible.
+        map.addLayer({
+          id: 'network-lines',
+          type: 'line',
+          source: 'network',
+          paint: { 'line-color': '#9ca8b5', 'line-width': 1, 'line-opacity': 0.5 }
+        }, 'business-points');
+
+        map.addLayer({
+          id: 'reachable-lines',
+          type: 'line',
+          source: 'reachable',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': ['interpolate', ['linear'], ['get', 'minutes'], 0, '#FF5C00', 15, '#FFC58B'],
+            'line-width': 3,
+            'line-opacity': 0.95
+          }
+        }, 'business-points');
+
+        map.addLayer({
+          id: 'clickedpoint',
+          type: 'circle',
+          source: 'point',
+          paint: {
+            'circle-radius': 8,
+            'circle-color': '#000000',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 0
+          }
+        });
+
+        const landmarkPopup = new maplibregl.Popup({ closeButton: false });
+
+        function hoverLandmark(e) {
+          const feature = e.features[0];
+          if (!feature) {
+            return;
+          }
+
+          const properties = feature.properties;
+          const name = properties.businessname || properties.school_name;
+          const type = properties.businesstype || properties.school_category;
+
+          if (name) {
+            const label = type ? `${name} (${type})` : String(name);
+            landmarkPopup
+              .setLngLat(e.lngLat)
+              .setText(label)
+              .addTo(map);
+          } else {
+            landmarkPopup.remove();
+          }
+        }
+
+        function leaveLandmark() {
+          landmarkPopup.remove();
+        }
+
+        ['business-points', 'school-points'].forEach(function (l) {
+          map.on('mousemove', l, hoverLandmark);
+          map.on('mouseleave', l, leaveLandmark);
+        });
+
+        function updateTrace() {
+          const walkingSpeed = walkingSpeedSlider.value;
+          const radiusKm = walkingSpeed / 4;
+
+          walkingSpeedValue.value = `${walkingSpeed} km/h`;
+          walkingSpeedOutput.value = `${radiusKm} km`;
+
+          runTrace();
+        }
+
+        walkingSpeedSlider.addEventListener('input', updateTrace);
+
+        map.on('click', function (e) {
+          if (!graphReady) return;
+          const snap = nearestNode(e.lngLat.lng, e.lngLat.lat);
+          selectedNode = snap.index;
+          map.getSource('point').setData(
+            turf.point([nodeLng[selectedNode], nodeLat[selectedNode]])
+          );
+          updateTrace();
+        });
+
+        loadNetwork();
+      });
+    </script>
+  </body>
+</html>
