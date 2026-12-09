@@ -19,8 +19,34 @@
     <p>Hover over a neighbourhood, then click to zoom and see facility counts.</p>
     <div id="mapid" style="width: 100%; height: 500px;"></div>
     <div style="margin-top: 12px;">
+  <strong>Median household income (2020, before tax)</strong>
+
+  <p><span style="background: #ffffcc; display: inline-block; width: 16px; height: 12px;"></span> Under $60,000</p>
+
+  <p><span style="background: #c2e699; display: inline-block; width: 16px; height: 12px;"></span> $60,000–under $80,000</p>
+
+  <p><span style="background: #78c679; display: inline-block; width: 16px; height: 12px;"></span> $80,000–under $100,000</p>
+
+  <p><span style="background: #31a354; display: inline-block; width: 16px; height: 12px;"></span> $100,000–under $120,000</p>
+
+  <p><span style="background: #006837; display: inline-block; width: 16px; height: 12px;"></span> $120,000 and above</p>
+
+  <small>Source: City of Vancouver, 2025 Social Indicators and Trends Profiles, based on the 2021 Census. Fill colours use 50% opacity.</small>
+</div>
   <h3 id="neighbourhoodName">Select a neighbourhood</h3>
   <p id="message">Loading data...</p>
+
+  <p>Median household income (2020, before tax):
+  <output id="incomeValue">—</output>
+  </p>
+
+  <p>Average monthly rental housing costs (2021):
+  <output id="rentalCostValue">—</output>
+  </p>
+
+  <p>Households spending at least 30% of income on housing (2021):
+  <output id="housingPressureValue">—</output>
+  </p>
 
   <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #009E73; margin-right: 5px;"></span>Grocery stores: <output id="groceryCount">—</output></p>
 
@@ -53,7 +79,7 @@
         container: 'mapid',
         center: [-123.155000, 49.255637],
         zoom: 11,
-        style: 'style.json'
+        style: 'neighbourhood-style.json'
       });
 
       window.map = map;
@@ -82,7 +108,7 @@
         Promise.all([
           loadData('filtered_business.geojson'),
           loadData('filtered_school.geojson'),
-          loadData('local-area-boundary.geojson')
+          loadData('neighnourhood_socioeconomic.geojson')
         ]).then(function(data) {
 
           const businesses = data[0];
@@ -112,13 +138,13 @@
             type: 'fill',
             source: 'neighbourhood-data',
             paint: {
-              'fill-color': '#627BC1',
+              'fill-color': '#000000',
               'fill-opacity': [
                 'case',
-                ['boolean', ['feature-state', 'hover'], false],
-                0.35,
-                0.08
-              ]
+              ['boolean', ['feature-state', 'hover'], false],
+              0.12,
+              0
+            ]
             }
           }, 'neighbourhood-outline');
 
@@ -205,6 +231,18 @@
             // Show the neighbourhood name and category counts.
             neighbourhoodName.textContent = name;
             message.textContent = 'Facility records within this boundary:';
+
+            // Read the income and housing fields from the selected polygon.
+            const properties = selectedNeighbourhood.properties;
+
+            document.getElementById('incomeValue').value =
+            '$' + Number(properties.median_household_income_2020).toLocaleString('en-CA');
+
+            document.getElementById('rentalCostValue').value =
+            '$' + Number(properties.average_monthly_rental_housing_cost_2021).toLocaleString('en-CA');
+
+            document.getElementById('housingPressureValue').value =
+            properties.housing_cost_30plus_pct_2021 + '%';
 
             document.getElementById('groceryCount').value =
               countType(businessesInside, 'businesstype', 'Grocery Store');
