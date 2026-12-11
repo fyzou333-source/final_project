@@ -1,4 +1,4 @@
-**Data sources for maps: **
+**Data sources for maps:**
 
 https://opendata.vancouver.ca/explore/assets/business-licences/
 
@@ -9,6 +9,8 @@ https://opendata.vancouver.ca/explore/assets/local-area-boundary/
 
 
 **Essay Bibliography:**
+
+
 Allen, J., & Farber, S. (2019). Sizing up transport poverty: A national scale accounting of low-income households suffering from inaccessibility in Canada, and what to do about it. Transport Policy, 74, 214–223. https://doi.org/10.1016/j.tranpol.2018.11.018
 
 City of Vancouver. (n.d.). Green Vancouver - Land Use Planning. https://doi.org/https://vancouver.ca/green-vancouver/land-use-planning.aspx
