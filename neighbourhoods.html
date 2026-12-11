@@ -12,63 +12,187 @@
     />
     <!-- Load Turf's code (JavaScript). After this line, the code on the page can use the name turf. -->
     <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
-  </head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; color: #333333; }
+
+      #mapid { position: fixed ; inset: 0; }
+
+      .panel {
+        position: absolute;
+        z-index: 1;
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 7px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+        padding: 16px;
+        box-sizing: border-box;
+        max-height: calc(100vh - 60px);
+        overflow-y: auto;
+      }
+
+        #results-panel {
+          top: 20px;
+          left: 20px;
+          width: 330px;
+        }
+
+        #income-legend {
+          top: 20px;
+          right: 20px;
+          width: 250px;
+        }
+
+        h1 {
+          font-size: 19px;
+          margin: 0 0 10px;
+        }
+
+        h3 {
+          font-size: 16px;
+          margin: 14px 0 8px;
+        }
+
+        p {
+          font-size: 13px;
+          line-height: 1.5;
+          margin: 8px 0;
+        }
+
+        output {
+          font-weight: bold;
+        }
+
+        .notes {
+        font-size: 11px;
+        line-height: 1.5;
+        color: #666666;
+       }
+
+        .legend-title {
+          font-size: 14px;
+          font-weight: bold;
+        }
+
+  #income-legend p span {
+    opacity: 0.5;
+  }
+
+</style>
+</head>
 
   <body>
-    <p>Facilities by Vancouver Neighbourhood</p>
-    <p>Hover over a neighbourhood, then click to zoom and see facility counts.</p>
-    <div id="mapid" style="width: 100%; height: 500px;"></div>
-    <div style="margin-top: 12px;">
-  <strong>Median household income (2020, before tax)</strong>
+    <div id="mapid"></div>
 
-  <p><span style="background: #ffffcc; display: inline-block; width: 16px; height: 12px;"></span> Under $60,000</p>
+<div class="panel" id="results-panel">
+  <h1>Facilities by Vancouver Neighbourhood</h1>
 
-  <p><span style="background: #c2e699; display: inline-block; width: 16px; height: 12px;"></span> $60,000–under $80,000</p>
+  <p>
+    Hover over a neighbourhood, then click to zoom and see facility counts.
+  </p>
 
-  <p><span style="background: #78c679; display: inline-block; width: 16px; height: 12px;"></span> $80,000–under $100,000</p>
-
-  <p><span style="background: #31a354; display: inline-block; width: 16px; height: 12px;"></span> $100,000–under $120,000</p>
-
-  <p><span style="background: #006837; display: inline-block; width: 16px; height: 12px;"></span> $120,000 and above</p>
-
-  <small>Source: City of Vancouver, 2025 Social Indicators and Trends Profiles, based on the 2021 Census. Fill colours use 50% opacity.</small>
-</div>
   <h3 id="neighbourhoodName">Select a neighbourhood</h3>
   <p id="message">Loading data...</p>
 
-  <p>Median household income (2020, before tax):
-  <output id="incomeValue">—</output>
+  <p>
+    Median household income (2020, before tax):<br>
+    <output id="incomeValue"></output>
   </p>
 
-  <p>Average monthly rental housing costs (2021):
-  <output id="rentalCostValue">—</output>
+  <p>
+    Average monthly rental housing costs (2021):<br>
+    <output id="rentalCostValue"></output>
   </p>
 
-  <p>Households spending at least 30% of income on housing (2021):
-  <output id="housingPressureValue">—</output>
+  <p>
+    Households spending at least 30% of income on housing (2021):<br>
+    <output id="housingPressureValue"></output>
   </p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #009E73; margin-right: 5px;"></span>Grocery stores: <output id="groceryCount">—</output></p>
+  <h3>Facility records</h3>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #E69F00; margin-right: 5px;"></span>Other food retailers: <output id="foodCount">—</output></p>
+  <p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #009E73; margin-right: 5px;"></span>
+  Grocery stores: <output id="groceryCount"></output>
+</p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #F0E442; margin-right: 5px;"></span>Food markets: <output id="marketCount">—</output></p>
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #E69F00; margin-right: 5px;"></span>
+  Other food retailers: <output id="foodCount"></output>
+</p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #0072B2; margin-right: 5px;"></span>Pharmacies: <output id="pharmacyCount">—</output></p>
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #F0E442; margin-right: 5px;"></span>
+  Food markets: <output id="marketCount"></output>
+</p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #CC79A7; margin-right: 5px;"></span>Healthcare facilities: <output id="healthCount">—</output></p>
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #0072B2; margin-right: 5px;"></span>
+  Pharmacies: <output id="pharmacyCount"></output>
+</p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #332288; margin-right: 5px;"></span>Public schools: <output id="publicSchoolCount">—</output></p>
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #CC79A7; margin-right: 5px;"></span>
+  Healthcare facilities: <output id="healthCount"></output>
+</p>
 
-  <p><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #882255; margin-right: 5px;"></span>Independent schools: <output id="independentSchoolCount">—</output></p>
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #332288; margin-right: 5px;"></span>
+  Public schools: <output id="publicSchoolCount"></output>
+</p>
+
+<p>
+  <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #882255; margin-right: 5px;"></span>
+  Independent schools: <output id="independentSchoolCount"></output>
+</p>
+
+  <p class="notes">
+    Counts represent facility records within neighbourhood boundaries,
+    not 15-minute walking access. Other food retailers are not all
+    grocery stores. Healthcare and school access may be restricted.
+    Multiple business licences may share a location.
+  </p>
+
+  <p class="notes">
+    Income refers to 2020, housing costs to 2021, and business licences
+    to 2026. Rental housing costs are not current asking rents.
+    Housing-cost pressure includes renters and owners.
+  </p>
 </div>
 
-    <p>
-      Counts represent facility records within neighbourhood boundaries,
-      not 15-minute walking access. Other food retailers are not all
-      grocery stores. Healthcare and school access may be restricted.
-      Multiple business licences may share a location.
-    </p>
+<div class="panel" id="income-legend">
+  <p class="legend-title">Median household income</p>
+  <p>2020, before tax · Canadian dollars</p>
+
+  <p>
+    <span style="background: #ffffcc; display: inline-block; width: 16px; height: 12px;"></span>
+    Under $60,000
+  </p>
+
+  <p>
+    <span style="background: #c2e699; display: inline-block; width: 16px; height: 12px;"></span>
+    $60,000–under $80,000
+  </p>
+
+  <p>
+    <span style="background: #78c679; display: inline-block; width: 16px; height: 12px;"></span>
+    $80,000–under $100,000
+  </p>
+
+  <p>
+    <span style="background: #31a354; display: inline-block; width: 16px; height: 12px;"></span>
+    $100,000–under $120,000
+  </p>
+
+  <p>
+    <span style="background: #006837; display: inline-block; width: 16px; height: 12px;"></span>
+    $120,000 and above
+  </p>
+
+  <p class="notes">
+    Source: City of Vancouver, 2025 Social Indicators and Trends Profiles,
+    based on the 2021 Census. Fill colours use 50% opacity.
+  </p>
+</div>
 
     <script type="module">
       // Load MapLibre's JavaScript as a module.
@@ -87,135 +211,125 @@
       const neighbourhoodName = document.getElementById('neighbourhoodName');
       const message = document.getElementById('message');
       
-      // Inspired and learned from the example on MapLibre of “create a hover effect “ example to highlight selected polygon neighbourhood
-      let hoveredNeighbourhoodId = null;
+// Inspired and learned from the example on MapLibre of “create a hover effect" example to highlight selected polygon neighbourhood
+let hoveredNeighbourhoodId = null;
 
-      // Load a GeoJSON file.
-      function loadData(filename) {
-        return fetch(filename).then(function(response) {
-          if (!response.ok) {
-            throw new Error('Could not load ' + filename);
-          }
+// Add sources, layers and interactions after the style loads.
+map.on('load', function () {
 
-          return response.json();
-        });
+  // Hide the existing neighbourhood fill on this page.
+  // A new fill below will provide the hover effect.
+  if (map.getLayer('neighbourhood-fill')) {
+    map.setLayoutProperty(
+      'neighbourhood-fill',
+      'visibility',
+      'none'
+    );
+  }
+
+  // Use each neighbourhood's unique name as its feature ID.
+  map.addSource('neighbourhood-data', {
+    type: 'geojson',
+    data: 'neighnourhood_socioeconomic.geojson',
+    promoteId: 'name'
+  });
+
+  // The feature-state dependent fill-opacity expression will render the hover effect
+  // when a feature's hover state is set to true.
+  map.addLayer({
+    id: 'neighbourhood-hover',
+    type: 'fill',
+    source: 'neighbourhood-data',
+    paint: {
+      'fill-color': '#000000',
+      'fill-opacity': [
+        'case',
+        ['boolean', ['feature-state', 'hover'], false],
+        0.12,
+        0
+      ]
+    }
+  }, 'neighbourhood-outline');
+
+  message.textContent = 'Click a neighbourhood.';
+
+  // When the mouse leaves the state-fill layer, update the feature state of the
+  // previously hovered feature
+
+  map.on('mousemove', 'neighbourhood-hover', function (e) {
+    if (e.features.length > 0) {
+
+      
+      if (hoveredNeighbourhoodId !== null) {
+        map.setFeatureState(
+          { source: 'neighbourhood-data', id: hoveredNeighbourhoodId },
+          { hover: false }
+        );
       }
 
-      // Add sources, layers and interactions after the style loads.
-      map.on('load', function() {
+      // Set the current neighbourhood's hover state.
+      hoveredNeighbourhoodId = e.features[0].id;
 
-        // Load the complete datasets for the spatial calculations.
-        Promise.all([
-          loadData('filtered_business.geojson'),
-          loadData('filtered_school.geojson'),
-          loadData('neighnourhood_socioeconomic.geojson')
-        ]).then(function(data) {
+      map.setFeatureState(
+        { source: 'neighbourhood-data', id: hoveredNeighbourhoodId },
+        { hover: true }
+      );
 
-          const businesses = data[0];
-          const schools = data[1];
-          const neighbourhoods = data[2];
+      map.getCanvas().style.cursor = 'pointer';
+    }
+  });
 
-          // Hide the existing neighbourhood fill on this page.
-          // A new fill below will provide the hover effect.
-          if (map.getLayer('neighbourhood-fill')) {
-            map.setLayoutProperty(
-              'neighbourhood-fill',
-              'visibility',
-              'none'
-            );
-          }
+  map.on('mouseleave', 'neighbourhood-hover', function () {
+    if (hoveredNeighbourhoodId !== null) {
+      map.setFeatureState(
+        { source: 'neighbourhood-data', id: hoveredNeighbourhoodId },
+        { hover: false }
+      );
+    }
 
-          // Use each neighbourhood's unique name as its feature ID.
-          map.addSource('neighbourhood-data', {
-            type: 'geojson',
-            data: neighbourhoods,
-            promoteId: 'name'
-          });
+    hoveredNeighbourhoodId = null;
+    map.getCanvas().style.cursor = '';
+  });
 
-          // Create a hover effect.
-          map.addLayer({
-            id: 'neighbourhood-hover',
-            type: 'fill',
-            source: 'neighbourhood-data',
-            paint: {
-              'fill-color': '#000000',
-              'fill-opacity': [
-                'case',
-              ['boolean', ['feature-state', 'hover'], false],
-              0.12,
-              0
-            ]
-            }
-          }, 'neighbourhood-outline');
+  // Load the complete datasets for the spatial calculations.
+  // Load a GeoJSON file.
+  Promise.all([
+    fetch('filtered_business.geojson').then(function (response) {
+      return response.json();
+    }),
 
-          message.textContent = 'Click a neighbourhood.';
+    fetch('filtered_school.geojson').then(function (response) {
+      return response.json();
+    }),
 
-          map.on('mousemove', 'neighbourhood-hover', function(e) {
-            if (e.features.length > 0) {
+    fetch('neighnourhood_socioeconomic.geojson').then(function (response) {
+      return response.json();
+    })
+  ]).then(function (data) {
 
-              // When the mouse leaves the state-fill layer, update the feature state of the
-              // previously hovered feature
-              if (hoveredNeighbourhoodId !== null) {
-                map.setFeatureState(
-                  {
-                    source: 'neighbourhood-data',
-                    id: hoveredNeighbourhoodId
-                  },
-                  { hover: false }
-                );
-              }
+    const businesses = data[0];
+    const schools = data[1];
+    const neighbourhoods = data[2];
 
-              // Set the current neighbourhood's hover state.
-              hoveredNeighbourhoodId = e.features[0].id;
+    // Count points belonging to one facility category.
+    function countType(points, field, type) {
+      return points.features.filter(function (feature) {
+        return feature.properties[field] === type;
+      }).length;
+    }
 
-              map.setFeatureState(
-                {
-                  source: 'neighbourhood-data',
-                  id: hoveredNeighbourhoodId
-                },
-                { hover: true }
-              );
+    function selectNeighbourhood(e) {
+      const name = e.features[0].properties.name;
 
-              map.getCanvas().style.cursor = 'pointer';
-            }
-          });
+      const selectedNeighbourhood = neighbourhoods.features.find(
+        function (feature) {
+          return feature.properties.name === name;
+        }
+      );
 
-          map.on('mouseleave', 'neighbourhood-hover', function() {
-            if (hoveredNeighbourhoodId !== null) {
-              map.setFeatureState(
-                {
-                  source: 'neighbourhood-data',
-                  id: hoveredNeighbourhoodId
-                },
-                { hover: false }
-              );
-            }
-
-            hoveredNeighbourhoodId = null;
-            map.getCanvas().style.cursor = '';
-          });
-
-          // Count points belonging to one facility category.
-          function countType(points, field, type) {
-            return points.features.filter(function(feature) {
-              return feature.properties[field] === type;
-            }).length;
-          }
-
-          
-          function selectNeighbourhood(e) {
-            const name = e.features[0].properties.name;
-
-            
-            const selectedNeighbourhood = neighbourhoods.features.find(
-              function(feature) {
-                return feature.properties.name === name;
-              }
-            );
-
-            if (!selectedNeighbourhood) {
-              return;
-            }
+      if (!selectedNeighbourhood) {
+        return;
+      }
 
             // Learned from turf-points-within-polygon
             const businessesInside = turf.pointsWithinPolygon(
@@ -234,16 +348,16 @@
 
             // Read the income and housing fields from the selected polygon.
             const properties = selectedNeighbourhood.properties;
-
+            
             document.getElementById('incomeValue').value =
-            '$' + Number(properties.median_household_income_2020).toLocaleString('en-CA');
-
+              `$${properties.median_household_income_2020}`;
+            
             document.getElementById('rentalCostValue').value =
-            '$' + Number(properties.average_monthly_rental_housing_cost_2021).toLocaleString('en-CA');
-
+              `$${properties.average_monthly_rental_housing_cost_2021}`;
+            
             document.getElementById('housingPressureValue').value =
-            properties.housing_cost_30plus_pct_2021 + '%';
-
+              `${properties.housing_cost_30plus_pct_2021}%`;
+      
             document.getElementById('groceryCount').value =
               countType(businessesInside, 'businesstype', 'Grocery Store');
 
@@ -274,7 +388,12 @@
                 [bounds[2], bounds[3]]
               ],
               {
-                padding: 50,
+                padding: {
+                  top: 40,
+                  bottom: 40,
+                  left: 370,
+                  right: 290
+                },
                 maxZoom: 14
               }
             );
@@ -282,10 +401,6 @@
 
           map.on('click', 'neighbourhood-hover', selectNeighbourhood);
 
-        }).catch(function(error) {
-          message.textContent = 'Could not load the map data. Check the console.';
-          console.error(error);
-        });
       });
     </script>
   </body>
