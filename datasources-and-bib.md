@@ -1,12 +1,18 @@
 **Data sources for maps:**
 
-https://opendata.vancouver.ca/explore/assets/business-licences/
+Business licenses: https://opendata.vancouver.ca/explore/assets/business-licences/
 
-https://opendata.vancouver.ca/explore/assets/schools/
+School data: https://opendata.vancouver.ca/explore/assets/schools/
 
-https://opendata.vancouver.ca/explore/assets/local-area-boundary/
+Area of Neihbourhoods https://opendata.vancouver.ca/explore/assets/local-area-boundary/
 
-https://vancouver.ca/people-programs/research-and-data-toward-a-healthy-city-for-all.aspx
+Income data: https://vancouver.ca/people-programs/research-and-data-toward-a-healthy-city-for-all.aspx
+
+Public Streets: https://opendata.vancouver.ca/explore/assets/public-streets/view/
+
+Non-city Streets: https://opendata.vancouver.ca/explore/assets/non-city-streets/
+
+Lanes: https://opendata.vancouver.ca/explore/assets/lanes/
 
 
 **Essay Bibliography:**
