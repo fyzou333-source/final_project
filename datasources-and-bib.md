@@ -14,6 +14,9 @@ Non-city Streets: https://opendata.vancouver.ca/explore/assets/non-city-streets/
 
 Lanes: https://opendata.vancouver.ca/explore/assets/lanes/
 
+Terrains: Government of British Columbia. LidarBC – Download Discovery. https://lidar.gov.bc.ca/pages/download-discovery
+
+Node and Edge for Networking map: https://www.openstreetmap.org/#map=12/49.2577/-123.1516
 
 **Essay Bibliography:**
 
