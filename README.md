@@ -2,7 +2,7 @@
 
 Group Essay Link: https://fyzou333-source.github.io/final_project/index.html
 
-Map 1 Link: https://fyzou333-source.github.io/final_project/Buffered.html
+Map 1 Link: https://fyzou333-source.github.io/final_project/Networking.html
 
 Add screenshot
 
